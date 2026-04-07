@@ -1,0 +1,79 @@
+import numpy as np
+from scipy.integrate import odeint
+from quadrotor_utils import HeightLater, HeightAlways
+from pacSTL.pacSTL_utils import SignalTemporalLogic
+
+GRAVITY = 9.81
+M = 1
+M_ROTOR = 4 * 0.1
+L = 0.5
+R = 0.1
+MASS = M + M_ROTOR  #
+INERTIA_X = 0.4 * M * (R ** 2) + 2 * M_ROTOR * (L ** 2)
+INERTIA_Y = 0.4 * M * (R ** 2) + 2 * M_ROTOR * (L ** 2)
+INERTIA_Z = 0.4 * M * (R ** 2) + 4 * M_ROTOR * (L ** 2)
+H_REF = 1
+T_FINAL = 5
+DT = 0.25  
+MIN_X0 = -0.4
+MAX_X0 = 0.4
+
+PRED_HORIZON = 19
+
+def quadrotor(y, t, noise):
+    pn, pe, h, phi, theta, psi, pn_v, pe_v, h_v, phi_v, theta_v, psi_v = y
+    # Calculate the unrestricted control input first
+    F_calc = MASS * GRAVITY - 10 * (h - H_REF) - 3 * h_v
+
+    # Standard max/min clamping:
+    F = max(0.5 * MASS * GRAVITY, min(F_calc, 1.5 * MASS * GRAVITY))
+    tau_phi = - phi - phi_v
+    tau_theta = - theta - theta_v
+    tau_psi = 0
+    dydt = [pn_v, pe_v, h_v, phi_v, theta_v, psi_v,
+            F / MASS * (-np.cos(phi) * np.sin(theta) * np.cos(psi) - np.sin(phi) * np.sin(psi)),
+            F / MASS * (-np.cos(phi) * np.sin(theta) * np.sin(psi) + np.sin(phi) * np.cos(psi)),
+            F / MASS * (np.cos(phi) * np.cos(theta)) - GRAVITY,
+            tau_phi / INERTIA_X + noise[0],
+            tau_theta / INERTIA_Y + noise[1],
+            tau_psi / INERTIA_Z + noise[2]]
+    return dydt
+
+def failure_indicator_batch(x_batch: np.ndarray) -> np.ndarray:
+    results = []
+    for x in x_batch:
+        results.append(failure_indicator(x))
+    return np.array(results)
+
+def failure_indicator(x: np.ndarray) -> np.ndarray:
+    """Binary failure indicator
+    -- recyclte STL implementation for pacSTL paper?
+    """
+    t = np.linspace(DT, T_FINAL, int(T_FINAL/DT))
+    noise = np.random.uniform(-0.1, 0.1, 3) 
+    sample = odeint(quadrotor, x, t, args=(noise,))
+
+    HL = HeightLater(threshold=0.92) 
+    HA = HeightAlways()
+
+    # 1. get atomic predicates
+    atomic_interval_dict = {}
+    atomic_interval_dict['HeightLater'] ={}
+    atomic_interval_dict['HeightAlways'] = {}
+
+    i = 1
+    while i <= PRED_HORIZON:
+
+        atomic_interval_dict['HeightLater'][i] = HL.evaluate_for_states(sample[i], i)
+        atomic_interval_dict['HeightAlways'][i] = HA.evaluate_for_states(sample[i], i)
+
+        i += 1
+
+    # specification evaluation
+    full_time_horizon = list(range(1, PRED_HORIZON+1))
+    sub_spec_1 = SignalTemporalLogic.eventually_globally(atomic_interval_dict['HeightLater'], [1,2,3, 4], None)
+    sub_spec_2 = SignalTemporalLogic.globally(atomic_interval_dict['HeightAlways'], full_time_horizon)
+
+    spec_1 = SignalTemporalLogic.conjunction({0: sub_spec_1, 1: sub_spec_2})
+
+    return spec_1.phi > 0.0

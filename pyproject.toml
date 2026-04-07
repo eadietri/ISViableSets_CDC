@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=65", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "isviablesets-cdc"
+version = "0.1.0"
+description = "Importance Sampling for Statistical Certification of Viable Initial Sets"
+authors = [
+    { name = "Elizabeth Dietrich", email = "eadietri@berkeley.edu" }
+]
+readme = "README.md"
+requires-python = ">=3.9"
+dynamic = ["dependencies"]
+
+[tool.setuptools.dynamic.dependencies]
+file = ["requirements.txt"]
+
+[tool.setuptools.packages.find]
+where = ["."]
