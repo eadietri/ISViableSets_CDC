@@ -83,7 +83,7 @@ def extract_set(gp, prior_mean =1 ):
    return A, b, set_estimate.volume
 
 
-def main() -> None:
+def find_failure_set():
     np.random.seed(456)
 
     # Define the candidate set C
@@ -136,10 +136,11 @@ def main() -> None:
     cp = binomial(nominal_test_set, failure_A, failure_b, M, beta)
     print("binomial tail epsilon: ", cp)
 
-    # generate epsilon convergence plots
-    epsilon_visualization(P_fail_true, failure_A, failure_b, surrogate_rsv, nominal_rsv, nominal_pdf, surrogate_pdf)
-    
+    return P_fail_true, failure_A, failure_b, surrogate_rsv, nominal_rsv, nominal_pdf, surrogate_pdf
 
 if __name__ == "__main__":
-    main()
+    # find and plot failure set
+    P_fail_true, failure_A, failure_b, surrogate_rsv, nominal_rsv, nominal_pdf, surrogate_pdf =find_failure_set()
 
+    # generate epsilon convergence plots
+    epsilon_visualization(P_fail_true, failure_A, failure_b, surrogate_rsv, nominal_rsv, nominal_pdf, surrogate_pdf)
