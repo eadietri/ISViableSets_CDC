@@ -3,16 +3,16 @@ import matplotlib.pyplot as plt
 from sklearn.cluster import DBSCAN
 from scipy.spatial import ConvexHull
 
-from vehicle_utils import failure_indicator_batch, extract_set_analytical
+from vehicle_utils import failure_indicator_batch, extract_viable_set
 from utils.gp_utils import GPConfig, make_gp, fit_gp
 from utils.polytope_utils import Chebyshev_center, sample_from_polytope, intersect_with_polytope, plot_polytope_2d, hit_and_run_halfspace
 from acc_plotting_utils import visualize_gp, epsilon_visualization
 from utils.pac_bounds import binomial, bernstein
 
 
-def gp_learning(A, b, n_init: int = 20, n_total: int = 200, reoptimize_every: int = 20, prior_mean: float = 1.0):
+def gp_learning(n_init: int = 20, n_total: int = 200, reoptimize_every: int = 20, prior_mean: float = 1.0):
     """
-    Stage 1: Fit a GP surrogate model of the robustness function.
+    Fit a GP surrogate model of the robustness function.
     """
     # GP Configuration and Initial Design
     X_design = np.random.uniform(0.0, 10.0, (n_init, 2))
@@ -26,7 +26,7 @@ def gp_learning(A, b, n_init: int = 20, n_total: int = 200, reoptimize_every: in
     # Adaptive loop
     for i in range(n_total):        
         # Sample the candidate set
-        A, b, volume = extract_set_analytical()
+        A, b, volume = extract_viable_set()
         center  =  Chebyshev_center(A,b)
         # Can use either, but mine seems to sample more at the boundary
         cands = sample_from_polytope(A, b, 5000, bounds=[(0,10), (0,10)])
@@ -87,11 +87,11 @@ def find_failure_set():
     np.random.seed(456)
 
     # Define the candidate set C
-    A, b, volume_nominal = extract_set_analytical()
+    A, b, volume_nominal = extract_viable_set()
     center_nominal  =  Chebyshev_center(A,b)    
 
     # GP learning
-    gp, X_design, y_design = gp_learning(A, b)
+    gp, X_design, y_design = gp_learning()
     ax = visualize_gp(gp,  X_design, y_design)
 
     # Fit surrogate distribution

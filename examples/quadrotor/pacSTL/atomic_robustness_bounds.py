@@ -7,7 +7,7 @@ import numpy as np
 
 from abc import ABC
 
-from pacSTL_utils import SignalTemporalLogic
+from pacSTL.pacSTL_utils import SignalTemporalLogic
 
 class Predicate(ABC):
     """

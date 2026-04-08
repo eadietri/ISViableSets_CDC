@@ -66,7 +66,7 @@ def failure_indicator(x: np.ndarray) -> np.ndarray:
         return 1.0
     
 # Extract the true safe set
-def extract_set_analytical():
+def extract_viable_set():
 
     h_lin = np.linspace(0.0, 10.0, 300)
     v_lin = np.linspace(0.0, 10.0, 300)

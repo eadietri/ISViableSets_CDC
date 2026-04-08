@@ -26,3 +26,16 @@ source venv/bin/activate
 | `epsilon_visualization()` | Generates convergence plots for PAC bounds across different values of `alpha` and random test set quantities |
 
 ---
+
+**Quadrotor**
+<pre> python3 examples/quadrotor/quadrotor_example.py
+</pre>
+
+
+| Function | Description |
+|---|---|
+| `find_failure_set()` | Learns the GP, extracts the failure set, and plots both |
+| `estimate_true_failure_probability()` | Uses large Monte Carlo sampling to estimate the true failure probability  |
+| `epsilon_visualization()` | Generates convergence plots for PAC bounds across different values of `alpha` and random test set quantities |
+
+---

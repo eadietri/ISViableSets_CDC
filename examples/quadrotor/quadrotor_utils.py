@@ -1,6 +1,6 @@
 import numpy as np
 from scipy.integrate import odeint
-from quadrotor_utils import HeightLater, HeightAlways
+from pacSTL.quadrotor_utils import HeightLater, HeightAlways
 from pacSTL.pacSTL_utils import SignalTemporalLogic
 
 GRAVITY = 9.81
@@ -77,3 +77,40 @@ def failure_indicator(x: np.ndarray) -> np.ndarray:
     spec_1 = SignalTemporalLogic.conjunction({0: sub_spec_1, 1: sub_spec_2})
 
     return spec_1.phi > 0.0
+
+def extract_viable_set():
+    dim = 12
+    bound1 = 0.4
+    bound2 = 0.05
+
+    # A will have 2*dim rows
+    A = np.zeros((2 * dim, dim))
+    b = np.array([0.4,0.4,0.4,0.05,0.05,0.05,0.4,0.4,0.4,0.05,0.05,0.05,
+                 0.4,0.4,0.4,0.05,0.05,0.05,0.4,0.4,0.4,0.05,0.05,0.05])
+
+    for i in range(dim):
+        # x_i <= bound
+        A[2 * i, i] = 1.0
+        
+        # -x_i <= bound  (i.e., x_i >= -bound)
+        A[2 * i + 1, i] = -1.0
+
+    # Volume of hypercube: (side length)^dim
+    volume = ((2 * bound1) ** (dim/2)) *((2 * bound2) ** (dim/2))
+
+    return A, b, volume
+
+def estimate_true_failure_probability(mu_dist, A, b):
+    # Change to 1_000_000 to expedite testing
+    N_truth = 1_000_000_000
+    chunk_size = 100_000
+
+    failures = 0
+    for _ in range(N_truth // chunk_size):
+        s = mu_dist(chunk_size)
+        for si in s:
+            if np.all(A @ si <= b):
+                failures += 1
+    P_fail_true = failures / N_truth
+    print(f"True P_fail (approx): {P_fail_true:.4e}")
+    return P_fail_true
