@@ -4,7 +4,7 @@ This repository accompanies the paper submitted to CDC: "Importance Sampling for
  
 
  # Installation 
-<pre>git clone https://github.com/eadietri/pacSTL_LCSS.git
+<pre>git clone https://github.com/eadietri/ISViableSets_CDC.git
 </pre>
 
 <pre>python -m venv venv
