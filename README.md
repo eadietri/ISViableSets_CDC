@@ -4,19 +4,34 @@ This repository accompanies the paper submitted to CDC: "Importance Sampling for
  
 
  # Installation 
-<pre>git clone https://github.com/eadietri/pacSTL_LCSS.git
+<pre>
+git clone https://github.com/eadietri/pacSTL_LCSS.git
+cd pacSTL_LCSS
 </pre>
 
-<pre>python -m venv venv
+<pre>
+python -m venv venv
+</pre>
+
+**Activate the virtual environment**
+<pre>
+# Linux / macOS
 source venv/bin/activate
+
+# Windows
+venv\Scripts\activate
 </pre>
 
-<pre>pip install -e .
+**Install packages**
+<pre>
+pip install -e .
 </pre>
+
 
 # Run Instructions
 **ACC**
-<pre> python3 examples/acc/acc_example.py
+<pre> 
+python examples/acc/acc_example.py
 </pre>
 
 
@@ -28,7 +43,7 @@ source venv/bin/activate
 ---
 
 **Quadrotor**
-<pre> python3 examples/quadrotor/quadrotor_example.py
+<pre> python examples/quadrotor/quadrotor_example.py
 </pre>
 
 
