@@ -10,7 +10,7 @@ from acc_plotting_utils import visualize_gp, epsilon_visualization
 from utils.pac_bounds import binomial, bernstein
 
 
-def gp_learning(n_init: int = 20, n_total: int = 200, reoptimize_every: int = 20, prior_mean: float = 1.0):
+def gp_learning(n_init: int = 20, n_active: int = 200, reoptimize_every: int = 20, prior_mean: float = 1.0):
     """
     Fit a GP surrogate model of the robustness function.
     """
@@ -24,7 +24,7 @@ def gp_learning(n_init: int = 20, n_total: int = 200, reoptimize_every: int = 20
     gp = fit_gp(gp, X_design, y_design - prior_mean, optimizer="fmin_l_bfgs_b") # note that fit_gp freezes the optimizer after fitting
 
     # Adaptive loop
-    for i in range(n_total):        
+    for i in range(n_active):        
         # Sample the candidate set
         A, b, volume = extract_viable_set()
         center  =  Chebyshev_center(A,b)
@@ -53,8 +53,10 @@ def gp_learning(n_init: int = 20, n_total: int = 200, reoptimize_every: int = 20
 
         if (i + 1) % reoptimize_every == 0:
             # PERIODIC RE-OPTIMIZATION 
-            # Every 50 steps, we enable the optimizer to learn new hyperparameters for the larger dataset, then freeze it again
+            # Every "reoptimize_every" steps, we enable the optimizer to learn new hyperparameters for the larger dataset, then freeze it again
             gp = fit_gp(gp, X_design, y_design - prior_mean, optimizer="fmin_l_bfgs_b")
+        else:
+            gp = fit_gp(gp, X_design, y_design - prior_mean, optimizer=None)
     
     #final fit to ensure consistency
     gp = fit_gp(gp, X_design, y_design - prior_mean, optimizer="fmin_l_bfgs_b")
