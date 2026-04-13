@@ -55,8 +55,6 @@ def fit_gp(
     ----------
     X_train, y_train
         Training inputs and targets.
-    config
-        GPConfig describing kernel and hyperparameters. If None, defaults are used.
     optimizer
         Optimizer passed to scikit-learn's GaussianProcessRegressor. If None,
         hyperparameters are not re-optimized during subsequent fits.
