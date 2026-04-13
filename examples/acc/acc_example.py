@@ -28,9 +28,7 @@ def gp_learning(n_init: int = 20, n_active: int = 200, reoptimize_every: int = 2
         # Sample the candidate set
         A, b, volume = extract_viable_set()
         center  =  Chebyshev_center(A,b)
-        # Can use either, but mine seems to sample more at the boundary
         cands = sample_from_polytope(A, b, 5000, bounds=[(0,10), (0,10)])
-        # hits = hit_and_run_halfspace(A, b, center, 5000)
 
         # Predict: Get Mean and Std Deviation
         mean, std = gp.predict(cands, return_std=True)
