@@ -1,6 +1,6 @@
 import numpy as np
 import matplotlib.pyplot as plt
-
+from matplotlib.colors import LogNorm
 from utils.pac_bounds import binomial, bernstein
 
 def visualize_gp(gp, X_design, y_design, prior_mean: float = 1.0,
@@ -80,7 +80,7 @@ def visualize_gp(gp, X_design, y_design, prior_mean: float = 1.0,
    
     return ax
 
-def epsilon_visualization(P_fail_true, A, b, q_surr_rvs, sample_nominal, get_nominal_pdf, q_surr_pdf):
+def epsilon_visualization(P_fail_true, A, b, q_surr_rvs, sample_nominal, get_nominal_pdf, q_surr_pdf, failure_indicator_batch, failure_indicator):
     np.random.seed(1234567)
     beta = 0.000001
     M_values = np.logspace(3, 6, 20).astype(int)
@@ -97,13 +97,13 @@ def epsilon_visualization(P_fail_true, A, b, q_surr_rvs, sample_nominal, get_nom
     for M in M_values:
         # Standard MC (Baselines)
         nominal_test_set = sample_nominal(M)
-        eps = binomial(nominal_test_set, A, b, M, beta)
+        eps = binomial(nominal_test_set, A, b, failure_indicator, M, beta)
         bounds_mc_cp.append(eps)
 
         # Importance Sampling 
         for alpha in alpha_list:
             bounds_is_dict[alpha].append(bernstein(A, b, M, alpha, beta, get_nominal_pdf, sample_nominal,
-                                                    q_surr_pdf, q_surr_rvs))
+                                                    q_surr_pdf, q_surr_rvs, failure_indicator_batch))
 
         print(f"M={M}: MC_CP={bounds_mc_cp[-1]:.2e} | IS_Bern(a=0.01)={bounds_is_dict[0.01][-1]:.2e}")
 
@@ -144,6 +144,68 @@ def epsilon_visualization(P_fail_true, A, b, q_surr_rvs, sample_nominal, get_nom
     ax[1].set_ylabel("|Bound - Truth|")
     ax[1].legend()
     ax[1].grid(True, which="both", alpha=0.3)
+
+    plt.tight_layout()
+    plt.show()
+
+def visualize_proposal(A, b, mu_dist, q_surr_pdf, failure_indicator, alpha, dims=(2, 8)):
+
+    d0, d1 = dims
+    dim = 12
+
+    def simulate_batch(A, b, s_q):
+        compute_losses = []
+        for s in s_q:
+            if failure_indicator(s) <= 0:
+                compute_losses.append(1)
+            else:
+                compute_losses.append(0)
+        return np.array(compute_losses).astype(float)
+
+    # Grid over the two dimensions of interest
+    bound_nominal = np.array([0.4, 0.4, 0.4, 0.05, 0.05, 0.05, 0.4, 0.4, 0.4, 0.05, 0.05, 0.05])
+    h_vis = np.linspace(-bound_nominal[d0], bound_nominal[d0], 150)
+    v_vis = np.linspace(-bound_nominal[d1], bound_nominal[d1], 150)
+    H, V = np.meshgrid(h_vis, v_vis)
+    POS_FLAT = np.dstack((H, V)).reshape(-1, 2)
+
+    # Embed 2D slice into 12D — all other dims fixed at 0
+    POS_12D = np.zeros((POS_FLAT.shape[0], dim))
+    POS_12D[:, d0] = POS_FLAT[:, 0]
+    POS_12D[:, d1] = POS_FLAT[:, 1]
+
+    pdf_surr_grid = q_surr_pdf(POS_12D).reshape(H.shape)
+    pdf_mu_grid = mu_dist(POS_12D).reshape(H.shape)
+    h_grid_continuous = simulate_batch(A, b, POS_12D).reshape(H.shape)
+
+    pdf_q_grid = alpha * pdf_surr_grid + (1 - alpha) * pdf_mu_grid
+
+    # Visualize distributions:
+    fig, axes = plt.subplots(2, 3, figsize=(22, 12))
+    pdfs = [pdf_mu_grid, pdf_surr_grid, pdf_q_grid]
+    titles = ["Nominal", "Surrogate", "Mixture"]
+
+    # Linear Scale
+    for i, (pdf, title) in enumerate(zip(pdfs, titles)):
+        ax = axes[0, i]
+        im = ax.pcolormesh(H, V, pdf, cmap='viridis', shading='gouraud')
+        ax.contour(H, V, h_grid_continuous, levels=[0], colors='red', linewidths=2)
+        ax.set_title(f"{title} (Linear Scale)")
+        
+        # FIX: Use 'ax', not 'ax[i]'
+        plt.colorbar(im, ax=ax)
+
+    # Log Scale
+    for i, (pdf, title) in enumerate(zip(pdfs, titles)):
+        ax = axes[1, i]
+        # Use LogNorm for visualization
+        im = ax.pcolormesh(H, V, pdf, norm=LogNorm(vmin=1e-5, vmax=pdf.max()), cmap='viridis', shading='gouraud')
+        ax.contour(H, V, h_grid_continuous, levels=[0], colors='red', linewidths=2)
+        
+        ax.set_title(f"{title} (Log Scale)")
+        
+        # FIX: Use 'ax', not 'ax[i]'
+        plt.colorbar(im, ax=ax)
 
     plt.tight_layout()
     plt.show()

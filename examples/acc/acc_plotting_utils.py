@@ -1,3 +1,4 @@
+from matplotlib.colors import LogNorm
 import numpy as np
 import matplotlib.pyplot as plt
 
@@ -46,7 +47,7 @@ def visualize_gp(gp,  X_design, y_design, prior_mean: float = 1.0):
 
     return ax
 
-def epsilon_visualization(P_fail_true, A, b, q_surr_rvs, sample_nominal, get_nominal_pdf, q_surr_pdf):
+def epsilon_visualization(P_fail_true, A, b, q_surr_rvs, sample_nominal, get_nominal_pdf, q_surr_pdf, failure_indicator_batch, failure_indicator):
 
     np.random.seed(1234567)
     beta= 0.000001
@@ -64,13 +65,13 @@ def epsilon_visualization(P_fail_true, A, b, q_surr_rvs, sample_nominal, get_nom
     for M in M_values:
         # Baseline
         nominal_test_set = sample_nominal(M)
-        eps = binomial(nominal_test_set, A, b, M, beta)
+        eps = binomial(nominal_test_set, A, b, failure_indicator, M, beta)
         bounds_mc_cp.append(eps)
         
         # Importance Sampling 
         for alpha in alpha_list:
             bounds_is_dict[alpha].append(bernstein(A, b, M, alpha, beta, get_nominal_pdf, sample_nominal,
-                                                    q_surr_pdf, q_surr_rvs))
+                                                    q_surr_pdf, q_surr_rvs, failure_indicator_batch))
 
         print(f"M={M}: MC_CP={bounds_mc_cp[-1]:.2e} | IS_Bern(a=0.15)={bounds_is_dict[0.15][-1]:.2e}")
 
@@ -111,6 +112,55 @@ def epsilon_visualization(P_fail_true, A, b, q_surr_rvs, sample_nominal, get_nom
     ax[1].set_ylabel("|Bound - Truth|")
     ax[1].legend()
     ax[1].grid(True, which="both", alpha=0.3)
+
+    plt.tight_layout()
+    plt.show()
+
+def visualize_proposal_2d(A, b, mu_dist, q_surr_pdf, failure_indicator, alpha, xlim=(0, 10), ylim=(0, 10)):
+
+    dim = 2
+
+    def simulate_batch(A, b, s_q):
+        compute_losses = []
+        for s in s_q:
+            if failure_indicator(s) <= 0:
+                compute_losses.append(1)
+            else:
+                compute_losses.append(0)
+        return np.array(compute_losses).astype(float)
+
+    h_vis = np.linspace(xlim[0], xlim[1], 150)
+    v_vis = np.linspace(ylim[0], ylim[1], 150)
+    H, V = np.meshgrid(h_vis, v_vis)
+    POS_FLAT = np.dstack((H, V)).reshape(-1, dim)
+
+    pdf_surr_grid = q_surr_pdf(POS_FLAT).reshape(H.shape)
+    pdf_mu_grid = mu_dist(POS_FLAT).reshape(H.shape)
+    h_grid_continuous = simulate_batch(A, b, POS_FLAT).reshape(H.shape)
+
+    pdf_q_grid = alpha * pdf_surr_grid + (1 - alpha) * pdf_mu_grid
+
+    fig, axes = plt.subplots(2, 3, figsize=(22, 12))
+    pdfs = [pdf_mu_grid, pdf_surr_grid, pdf_q_grid]
+    titles = ["Nominal", "Surrogate", "Mixture"]
+
+    for i, (pdf, title) in enumerate(zip(pdfs, titles)):
+        ax = axes[0, i]
+        im = ax.pcolormesh(H, V, pdf, cmap='viridis', shading='gouraud')
+        ax.contour(H, V, h_grid_continuous, levels=[0], colors='red', linewidths=2)
+        ax.set_title(f"{title} (Linear Scale)")
+        ax.set_ylabel("Leader Velocity (m/s)")
+        ax.set_xlabel("Initial Gap (m)")
+        plt.colorbar(im, ax=ax)
+
+    for i, (pdf, title) in enumerate(zip(pdfs, titles)):
+        ax = axes[1, i]
+        im = ax.pcolormesh(H, V, pdf, norm=LogNorm(vmin=1e-5, vmax=pdf.max()), cmap='viridis', shading='gouraud')
+        ax.contour(H, V, h_grid_continuous, levels=[0], colors='red', linewidths=2)
+        ax.set_title(f"{title} (Log Scale)")
+        ax.set_ylabel("Leader Velocity (m/s)")
+        ax.set_xlabel("Initial Gap (m)")
+        plt.colorbar(im, ax=ax)
 
     plt.tight_layout()
     plt.show()

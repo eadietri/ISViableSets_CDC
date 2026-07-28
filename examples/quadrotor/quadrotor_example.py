@@ -3,11 +3,11 @@ import matplotlib.pyplot as plt
 from scipy.spatial import ConvexHull
 from scipy.stats import truncnorm
 
-from quadrotor_utils import failure_indicator_batch, extract_viable_set, estimate_true_failure_probability
+from quadrotor_utils import failure_indicator, failure_indicator_batch, extract_viable_set, estimate_true_failure_probability
 from utils.gp_utils import GPConfig, make_gp, fit_gp
 from utils.polytope_utils import Chebyshev_center, plot_polytope_2d, hit_and_run_halfspace
 from utils.pac_bounds import bernstein, binomial
-from quadrotor_plotting_utils import visualize_gp, epsilon_visualization
+from quadrotor_plotting_utils import visualize_gp, epsilon_visualization, visualize_proposal
 
 def gp_learning(n_init: int = 20, n_total: int = 200, reoptimize_every: int = 20, prior_mean: float = 1.0):
     """
@@ -166,7 +166,7 @@ def find_failure_set():
     nominal_mu[2] = 0 # Python index 2 (3rd dimension)
     nominal_mu[8] = 0 # Python index 8 (9th dimension)
     # Set up standard deviation (sigma)
-    nominal_sigma = bound_nominal / 1.0
+    nominal_sigma = bound_nominal / 1.5
 
     # Standardize the bounds (Z-scores)
     # Notice how we subtract the dimension-specific 'mu' from the bounds
@@ -180,18 +180,18 @@ def find_failure_set():
     # Parameters
     M = 10000
     beta = 0.000001
-    alpha = 0.1
+    alpha = 0.3
 
     # P_fail_true = estimate_true_failure_probability(nominal_rsv, failure_A, failure_b)#
 
     # Weighted Empirical Bernstein
     bern_is = bernstein(failure_A, failure_b, M, alpha, beta, nominal_pdf, nominal_rsv,
-                           surrogate_pdf, surrogate_rsv)
+                           surrogate_pdf, surrogate_rsv, failure_indicator_batch)
     print("bernstein epsilon: ", bern_is)
     
     # Binomial tail inversion testing on nominal
     nominal_test_set = nominal_rsv(M)
-    cp = binomial(nominal_test_set, failure_A, failure_b, M, beta)
+    cp = binomial(nominal_test_set, failure_A, failure_b, failure_indicator, M, beta)
     print("binomial tail epsilon: ", cp)
 
     return failure_A, failure_b, surrogate_rsv, nominal_rsv, nominal_pdf, surrogate_pdf
@@ -201,8 +201,11 @@ if __name__ == "__main__":
     # find and plot failure set
     failure_A, failure_b, surrogate_rsv, nominal_rsv, nominal_pdf, surrogate_pdf =find_failure_set()
 
+    #visualize proposal distribution
+    visualize_proposal(failure_A, failure_b, nominal_pdf, surrogate_pdf, failure_indicator, alpha = 0.3)
+    
     # estimate true failure probability with large MC sampling
-    P_fail_true = estimate_true_failure_probability(nominal_rsv, failure_A, failure_b)
+    P_fail_true = estimate_true_failure_probability(nominal_rsv)
 
     # generate epsilon convergence plots
-    epsilon_visualization(P_fail_true, failure_A, failure_b, surrogate_rsv, nominal_rsv, nominal_pdf, surrogate_pdf)
+    epsilon_visualization(P_fail_true, failure_A, failure_b, surrogate_rsv, nominal_rsv, nominal_pdf, surrogate_pdf, failure_indicator_batch, failure_indicator)

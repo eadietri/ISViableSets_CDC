@@ -3,10 +3,10 @@ import matplotlib.pyplot as plt
 from sklearn.cluster import DBSCAN
 from scipy.spatial import ConvexHull
 
-from vehicle_utils import failure_indicator_batch, extract_viable_set
+from vehicle_utils import failure_indicator, failure_indicator_batch, extract_viable_set, estimate_true_failure_probability
 from utils.gp_utils import GPConfig, make_gp, fit_gp
 from utils.polytope_utils import Chebyshev_center, sample_from_polytope, intersect_with_polytope, plot_polytope_2d, hit_and_run_halfspace
-from acc_plotting_utils import visualize_gp, epsilon_visualization
+from acc_plotting_utils import visualize_gp, epsilon_visualization, visualize_proposal_2d
 from utils.pac_bounds import binomial, bernstein
 
 
@@ -112,15 +112,21 @@ def find_failure_set():
     # Display GP and failure set
     plt.show()
 
-    def surrogate_pdf(x): return 1.0 / volume_failure
+    def surrogate_pdf(x): 
+        inside = np.all(x @ failure_A.T <= failure_b, axis=1)
+        return np.where(inside, 1.0 / volume_failure, 0.0)
+        # return 1.0 / volume_failure
     def surrogate_rsv(M): return hit_and_run_halfspace(failure_A, failure_b, center_failure, M)
 
 
     # Compute PAC bounds
-    def nominal_pdf(x): return 1.0 / volume_nominal
+    def nominal_pdf(x): 
+        inside = np.all(x @ A.T <= b, axis=1)
+        return np.where(inside, 1.0 / volume_nominal, 0.0)
+        # return 1.0 / volume_nominal
     def nominal_rsv(M): return hit_and_run_halfspace(A, b, center_nominal, M)
 
-    P_fail_true =  volume_failure/volume_nominal 
+    P_fail_true =  estimate_true_failure_probability(nominal_rsv) 
     
     # Parameters
     M = 10000
@@ -128,12 +134,13 @@ def find_failure_set():
     alpha = 0.1
 
     # Weighted Empirical Bernstein
-    bern_is = bernstein(failure_A, failure_b, M, alpha, beta, nominal_pdf, nominal_rsv, surrogate_pdf, surrogate_rsv)
+    bern_is = bernstein(failure_A, failure_b, M, alpha, beta, nominal_pdf, nominal_rsv, surrogate_pdf, 
+                        surrogate_rsv, failure_indicator_batch)
     print("bernstein epsilon: ", bern_is)
 
     # Binomial tail inversion testing on nominal
     nominal_test_set = nominal_rsv(M)
-    cp = binomial(nominal_test_set, failure_A, failure_b, M, beta)
+    cp = binomial(nominal_test_set, failure_A, failure_b, failure_indicator, M, beta)
     print("binomial tail epsilon: ", cp)
 
     return P_fail_true, failure_A, failure_b, surrogate_rsv, nominal_rsv, nominal_pdf, surrogate_pdf
@@ -142,5 +149,8 @@ if __name__ == "__main__":
     # find and plot failure set
     P_fail_true, failure_A, failure_b, surrogate_rsv, nominal_rsv, nominal_pdf, surrogate_pdf =find_failure_set()
 
+    #visualize proposal distribution
+    visualize_proposal_2d(failure_A, failure_b, nominal_pdf, surrogate_pdf, failure_indicator, alpha = 0.1)
+    
     # generate epsilon convergence plots
-    epsilon_visualization(P_fail_true, failure_A, failure_b, surrogate_rsv, nominal_rsv, nominal_pdf, surrogate_pdf)
+    epsilon_visualization(P_fail_true, failure_A, failure_b, surrogate_rsv, nominal_rsv, nominal_pdf, surrogate_pdf, failure_indicator_batch, failure_indicator)

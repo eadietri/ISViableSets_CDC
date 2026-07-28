@@ -47,7 +47,6 @@ def failure_indicator_batch(x_batch: np.ndarray) -> np.ndarray:
 
 def failure_indicator(x: np.ndarray) -> np.ndarray:
     """Binary failure indicator
-    -- recyclte STL implementation for pacSTL paper?
     """
     t = np.linspace(DT, T_FINAL, int(T_FINAL/DT))
     noise = np.random.uniform(-0.1, 0.1, 3) 
@@ -100,7 +99,7 @@ def extract_viable_set():
 
     return A, b, volume
 
-def estimate_true_failure_probability(mu_dist, A, b):
+def estimate_true_failure_probability(mu_dist):
     # Change to 1_000_000 to expedite testing
     N_truth = 1_000_000_000
     chunk_size = 100_000
@@ -109,7 +108,7 @@ def estimate_true_failure_probability(mu_dist, A, b):
     for _ in range(N_truth // chunk_size):
         s = mu_dist(chunk_size)
         for si in s:
-            if np.all(A @ si <= b):
+            if failure_indicator(si) <= 0:
                 failures += 1
     P_fail_true = failures / N_truth
     print(f"True P_fail (approx): {P_fail_true:.4e}")
