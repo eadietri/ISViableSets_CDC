@@ -4,45 +4,64 @@ import matplotlib.pyplot as plt
 
 from utils.pac_bounds import binomial, bernstein
 
-def visualize_gp(gp,  X_design, y_design, prior_mean: float = 1.0):
+def visualize_gp(
+    gp,
+    X_design,
+    y_design,
+    prior_mean: float = 1.0,
+):
+    """
+    Visualize a 2D Gaussian process regression surface and its uncertainty.
+
+    Assumes:
+    - gp is a fitted GaussianProcessRegressor
+    - X_design has shape (n_samples, 2)
+    - y_design ∈ {0.0, 1.0}
+    - GP outputs are mean-centered regression values
+    """
+
     h_vis = np.linspace(0.0, 10.0, 150)
     v_vis = np.linspace(0.0, 10.0, 150)
     H, V = np.meshgrid(h_vis, v_vis)
-    POS_FLAT = np.dstack((H, V)).reshape(-1, 2)
+    POS_FLAT = np.column_stack([H.ravel(), V.ravel()])
 
-    # Predict on the full grid
     mean_centered, pred_std = gp.predict(POS_FLAT, return_std=True)
     pred_mean = (mean_centered + prior_mean).reshape(H.shape)
     pred_std = pred_std.reshape(H.shape)
 
     fig, ax = plt.subplots(1, 2, figsize=(16, 6))
 
-    # Classification Surface
-    pcm_mean = ax[0].pcolormesh(H, V, pred_mean, cmap='RdBu', vmin=-0.5, vmax=1.5, shading='gouraud')
-    ax[0].contour(H, V, pred_mean, levels=[0.5], colors='red', linestyles='--', linewidths=2)
-    safe, fail = (y_design == 1.0), (y_design == 0.0)
-    ax[0].scatter(X_design[safe,0], X_design[safe,1], c='black', s=15, alpha=1.0, label='Safe Sample')
-    ax[0].scatter(X_design[fail,0], X_design[fail,1], c='k', marker='x', s=40, label='Fail Sample')
-    ax[0].plot([], [], color='black', linewidth=3, label='Ground Truth')
-    ax[0].plot([], [], color='red', linestyle='--', linewidth=2, label='GP Boundary')
-    ax[0].set_title(f"GP Classification Surface")
-    ax[0].set_ylabel("Leader Velocity (m/s)")
-    ax[0].set_xlabel("Initial Gap (m)")
-    ax[0].legend(loc='lower right') 
-    plt.colorbar(pcm_mean, ax=ax[0], label='Safety Probability')
+    safe = y_design == 1.0
+    fail = y_design == 0.0
 
+    # Mean surface
+    pcm_mean = ax[0].pcolormesh(
+        H, V, pred_mean,
+        cmap='RdBu',
+        shading='auto'
+    )
+    ax[0].contour(H, V, pred_mean, levels=[0.5], colors='red', linestyles='--')
+    ax[0].scatter(X_design[safe, 0], X_design[safe, 1], c='black', s=15, label='Safe Sample')
+    ax[0].scatter(X_design[fail, 0], X_design[fail, 1], c='black', marker='x', s=40, label='Fail Sample')
+    ax[0].plot([], [], color='red', linestyle='--', linewidth=2, label='GP Boundary')
+    ax[0].set_title("GP Decision Surface")
+    ax[0].set_xlabel("Initial Gap (m)")
+    ax[0].set_ylabel("Leader Velocity (m/s)")
+    ax[0].legend(loc='lower right')
+    plt.colorbar(pcm_mean, ax=ax[0], label='Latent Score')
 
     # Uncertainty
-    pcm_std = ax[1].pcolormesh(H, V, pred_std, cmap='inferno', shading='gouraud')
-    ax[1].contour(H, V, pred_mean, levels=[0.5], colors='red', linestyles='--', linewidths=2)
-    ax[1].scatter(X_design[safe,0], X_design[safe,1], c='white', s=15, alpha=1.0, label='Safe Sample')
-    ax[1].scatter(X_design[fail,0], X_design[fail,1], c='white', marker='x', s=20, alpha=1.0, label='Fail Sample')
-    ax[1].plot([], [], color='black', linewidth=3, label='Ground Truth')
-    ax[1].plot([], [], color='red', linestyle='--', linewidth=2, label='GP Boundary')
+    pcm_std = ax[1].pcolormesh(
+        H, V, pred_std,
+        cmap='inferno',
+        shading='auto'
+    )
+    ax[1].contour(H, V, pred_mean, levels=[0.5], colors='red', linestyles='--')
+    ax[1].scatter(X_design[safe, 0], X_design[safe, 1], c='white', s=15)
+    ax[1].scatter(X_design[fail, 0], X_design[fail, 1], c='white', marker='x', s=20)
     ax[1].set_title("GP Uncertainty (Std Dev)")
-    ax[1].set_ylabel("Leader Velocity (m/s)")
     ax[1].set_xlabel("Initial Gap (m)")
-    ax[1].legend(loc='lower right') 
+    ax[1].set_ylabel("Leader Velocity (m/s)")
     plt.colorbar(pcm_std, ax=ax[1])
 
     return ax

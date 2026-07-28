@@ -194,7 +194,7 @@ def get_polytope_vertices(A, b):
     return vertices
 
     
-def intersect_with_polytope(Agp, bgp, Asafe, bsafe, prior_mean=1):
+def intersect_with_polytope(Agp, bgp, Asafe, bsafe):
     """
     Extracts the GP set estimate and intersects it with a polytope A_clip @ x <= b_clip.
     
@@ -202,7 +202,6 @@ def intersect_with_polytope(Agp, bgp, Asafe, bsafe, prior_mean=1):
         gp       : fitted GaussianProcessRegressor
         A_clip   : np.ndarray, shape (m2, d) — constraint matrix of clipping polytope
         b_clip   : np.ndarray, shape (m2,)  — constraint vector of clipping polytope
-        prior_mean: float, prior mean offset (default 1)
     
     Returns:
         A_int : combined constraint matrix of intersection
