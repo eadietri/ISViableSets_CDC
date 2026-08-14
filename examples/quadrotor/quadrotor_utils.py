@@ -1,6 +1,6 @@
 import numpy as np
 from scipy.integrate import odeint
-from STL.quadrotor_utils import HeightLater, HeightAlways
+from examples.quadrotor.STL.quadrotor_utils import HeightLater, HeightAlways
 from examples.quadrotor.STL.STL_utils import SignalTemporalLogic
 
 GRAVITY = 9.81
