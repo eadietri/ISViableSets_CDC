@@ -1,8 +1,36 @@
 from matplotlib.colors import LogNorm
 import numpy as np
 import matplotlib.pyplot as plt
+import os
+import pandas as pd
 
 from utils.pac_bounds import binomial, bernstein
+
+def export_acc_for_tikz(M_values, bounds_mc_cp, bounds_is_dict, 
+                         P_fail_true, alpha_list, out_dir="."):
+    os.makedirs(out_dir, exist_ok=True)
+
+    # Grid of M values + MC bound
+    df = pd.DataFrame({'M': M_values, 'mc_cp': bounds_mc_cp})
+
+    # Add IS estimates and bounds for each alpha
+    for alpha in alpha_list:
+        key = str(alpha).replace('.', 'p')  # e.g. 0.15 -> 0p15 (no dots in col names)
+        df[f'bound_is_{key}']  = bounds_is_dict[alpha]
+        df[f'excess_is_{key}'] = np.maximum(np.abs(np.array(bounds_is_dict[alpha]) - P_fail_true), 1e-12)
+
+    df['excess_mc_cp'] = np.maximum(np.abs(np.array(bounds_mc_cp) - P_fail_true), 1e-12)
+    df['true_prob']    = P_fail_true
+
+    # Slope references
+    ref_x = M_values.astype(float)
+    excess_mc_cp = np.maximum(np.abs(np.array(bounds_mc_cp) - P_fail_true), 1e-12)
+    excess_is_first = np.maximum(np.abs(np.array(bounds_is_dict[alpha_list[0]]) - P_fail_true), 1e-12)
+    df['slope_05'] = excess_mc_cp[0]  * (ref_x / ref_x[0])**(-0.5)
+    df['slope_10'] = excess_is_first[0] * (ref_x / ref_x[0])**(-1.0)
+
+    df.to_csv(os.path.join(out_dir, 'acc_convergence.csv'), index=False)
+    print(f"Saved to {out_dir}/acc_convergence.csv")
 
 def visualize_gp(
     gp,
@@ -66,11 +94,13 @@ def visualize_gp(
 
     return ax
 
-def epsilon_visualization(P_fail_true, A, b, q_surr_rvs, sample_nominal, get_nominal_pdf, q_surr_pdf, failure_indicator_batch, failure_indicator):
+def epsilon_visualization(P_fail_true, q_surr_rvs, sample_nominal, get_nominal_pdf, q_surr_pdf, failure_indicator_batch, failure_indicator):
 
     np.random.seed(1234567)
     beta= 0.000001
     M_values = np.logspace(3, 6, 20).astype(int)
+    # np.array([   1000,    1438,    2069,    2976,    4281,    6158,    8858,
+    #       12742,   18329,   26366,   37926,   54555,   78475,  112883]) #
 
     # List of Alphas to test 
     alpha_list = [0.15, 0.35]
@@ -84,12 +114,12 @@ def epsilon_visualization(P_fail_true, A, b, q_surr_rvs, sample_nominal, get_nom
     for M in M_values:
         # Baseline
         nominal_test_set = sample_nominal(M)
-        eps = binomial(nominal_test_set, A, b, failure_indicator, M, beta)
+        eps = binomial(nominal_test_set, failure_indicator, M, beta)
         bounds_mc_cp.append(eps)
         
         # Importance Sampling 
         for alpha in alpha_list:
-            bounds_is_dict[alpha].append(bernstein(A, b, M, alpha, beta, get_nominal_pdf, sample_nominal,
+            bounds_is_dict[alpha].append(bernstein(M, alpha, beta, get_nominal_pdf, sample_nominal,
                                                     q_surr_pdf, q_surr_rvs, failure_indicator_batch))
 
         print(f"M={M}: MC_CP={bounds_mc_cp[-1]:.2e} | IS_Bern(a=0.15)={bounds_is_dict[0.15][-1]:.2e}")
@@ -134,6 +164,8 @@ def epsilon_visualization(P_fail_true, A, b, q_surr_rvs, sample_nominal, get_nom
 
     plt.tight_layout()
     plt.show()
+    export_acc_for_tikz(M_values, bounds_mc_cp, bounds_is_dict,
+                    P_fail_true, alpha_list, out_dir=".")
 
 def visualize_proposal_2d(A, b, mu_dist, q_surr_pdf, failure_indicator, alpha, xlim=(0, 10), ylim=(0, 10)):
 

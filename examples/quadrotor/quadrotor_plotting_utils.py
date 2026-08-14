@@ -2,7 +2,11 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.colors import LogNorm
 from utils.pac_bounds import binomial, bernstein
+import pandas as pd
+from utils.polytope_utils import get_polytope_vertices
+import os
 
+# Visualize learned GP 
 def visualize_gp(gp, X_design, y_design, prior_mean: float = 1.0,
                  dims=(2, 8), fixed_state=None):
     """
@@ -19,8 +23,8 @@ def visualize_gp(gp, X_design, y_design, prior_mean: float = 1.0,
         fixed_state = np.zeros(dim)
 
     # Grid for the two selected dimensions
-    x1 = np.linspace(-0.4, 0.4, 150)
-    x2 = np.linspace(-0.4, 0.4, 150)
+    x1 = np.linspace(-0.34, 0.34, 150)
+    x2 = np.linspace(-0.34, 0.34, 150)
     X1, X2 = np.meshgrid(x1, x2)
 
     # Build full 12D inputs
@@ -80,13 +84,14 @@ def visualize_gp(gp, X_design, y_design, prior_mean: float = 1.0,
    
     return ax
 
+# Visualize epsilon plots for IS estimator and Binomial bound for varying numbers of samples
 def epsilon_visualization(P_fail_true, A, b, q_surr_rvs, sample_nominal, get_nominal_pdf, q_surr_pdf, failure_indicator_batch, failure_indicator):
     np.random.seed(1234567)
     beta = 0.000001
     M_values = np.logspace(3, 6, 20).astype(int)
 
     # List of Alphas to test 
-    alpha_list = [0.01, 0.05]
+    alpha_list = [0.15, 0.35]
 
     bounds_is_dict = {a: [] for a in alpha_list}
     bounds_mc_cp = []        # binomial tail inversion
@@ -97,15 +102,15 @@ def epsilon_visualization(P_fail_true, A, b, q_surr_rvs, sample_nominal, get_nom
     for M in M_values:
         # Standard MC (Baselines)
         nominal_test_set = sample_nominal(M)
-        eps = binomial(nominal_test_set, A, b, failure_indicator, M, beta)
+        eps = binomial(nominal_test_set, failure_indicator, M, beta)
         bounds_mc_cp.append(eps)
 
         # Importance Sampling 
         for alpha in alpha_list:
-            bounds_is_dict[alpha].append(bernstein(A, b, M, alpha, beta, get_nominal_pdf, sample_nominal,
+            bounds_is_dict[alpha].append(bernstein(M, alpha, beta, get_nominal_pdf, sample_nominal,
                                                     q_surr_pdf, q_surr_rvs, failure_indicator_batch))
 
-        print(f"M={M}: MC_CP={bounds_mc_cp[-1]:.2e} | IS_Bern(a=0.01)={bounds_is_dict[0.01][-1]:.2e}")
+        print(f"M={M}: MC_CP={bounds_mc_cp[-1]:.2e} | IS_Bern(a=0.15)={bounds_is_dict[0.15][-1]:.2e}")
 
 
     # VISUALIZATION 
@@ -148,6 +153,7 @@ def epsilon_visualization(P_fail_true, A, b, q_surr_rvs, sample_nominal, get_nom
     plt.tight_layout()
     plt.show()
 
+# Visualize proposal distribution
 def visualize_proposal(A, b, mu_dist, q_surr_pdf, failure_indicator, alpha, dims=(2, 8)):
 
     d0, d1 = dims
@@ -163,7 +169,7 @@ def visualize_proposal(A, b, mu_dist, q_surr_pdf, failure_indicator, alpha, dims
         return np.array(compute_losses).astype(float)
 
     # Grid over the two dimensions of interest
-    bound_nominal = np.array([0.4, 0.4, 0.4, 0.05, 0.05, 0.05, 0.4, 0.4, 0.4, 0.05, 0.05, 0.05])
+    bound_nominal = np.array([0.34, 0.34, 0.34, 0.05, 0.05, 0.05, 0.34, 0.34, 0.34, 0.05, 0.05, 0.05])
     h_vis = np.linspace(-bound_nominal[d0], bound_nominal[d0], 150)
     v_vis = np.linspace(-bound_nominal[d1], bound_nominal[d1], 150)
     H, V = np.meshgrid(h_vis, v_vis)
@@ -195,17 +201,52 @@ def visualize_proposal(A, b, mu_dist, q_surr_pdf, failure_indicator, alpha, dims
         # FIX: Use 'ax', not 'ax[i]'
         plt.colorbar(im, ax=ax)
 
-    # Log Scale
-    for i, (pdf, title) in enumerate(zip(pdfs, titles)):
-        ax = axes[1, i]
-        # Use LogNorm for visualization
-        im = ax.pcolormesh(H, V, pdf, norm=LogNorm(vmin=1e-5, vmax=pdf.max()), cmap='viridis', shading='gouraud')
-        ax.contour(H, V, h_grid_continuous, levels=[0], colors='red', linewidths=2)
-        
-        ax.set_title(f"{title} (Log Scale)")
-        
-        # FIX: Use 'ax', not 'ax[i]'
-        plt.colorbar(im, ax=ax)
-
     plt.tight_layout()
     plt.show()
+
+# Export surrogate model and learnt polytope for Tikz plotting
+def export_for_tikz(gp, X_design, y_design, prior_mean=1.0, resolution=50,
+                    dims=(2, 8), fixed_state=None):
+    """Lower resolution (50) keeps the CSV manageable for TikZ."""
+
+    dim = X_design.shape[1]  # should be 12
+
+    if fixed_state is None:
+        fixed_state = np.zeros(dim)
+
+    h_vis = np.linspace(-0.4, 0.4, resolution)
+    v_vis = np.linspace(-0.4, 0.4, resolution)
+    H, V = np.meshgrid(h_vis, v_vis)
+
+    # Build full 12D inputs
+    X_full = np.tile(fixed_state, (H.size, 1))
+    X_full[:, dims[0]] = H.ravel()
+    X_full[:, dims[1]] = V.ravel()
+
+    mean_centered, pred_std = gp.predict(X_full, return_std=True)
+    pred_mean = mean_centered + prior_mean
+
+    # Grid data
+    df_grid = pd.DataFrame({
+        'h': H.ravel(), 'v': V.ravel(),
+        'mean': pred_mean, 'std': pred_std
+    })
+    df_grid.to_csv('quadrotor_gp_grid.csv', index=False)
+
+    # Contour line (mean = 0.5)
+    fig_tmp, ax_tmp = plt.subplots()
+    cs = ax_tmp.contour(H, V, pred_mean.reshape(H.shape), levels=[0.5])
+    contour_pts = np.vstack([path.vertices for path in cs.get_paths()])
+    plt.close(fig_tmp)
+    pd.DataFrame(contour_pts, columns=['h', 'v']).to_csv('quadrotor_gp_contour.csv', index=False)
+
+    # Scatter points — use dims indices to match the 2D slice
+    pd.DataFrame({
+        'h': X_design[:, dims[0]], 'v': X_design[:, dims[1]],
+        'label': y_design.astype(int)
+    }).to_csv('quadrotor_gp_samples.csv', index=False)
+
+def export_polytope_for_tikz(A, b, file, out_dir="."):
+    verts = get_polytope_vertices(A, b)
+    pd.DataFrame(verts, columns=['h', 'v']).to_csv(
+        os.path.join(out_dir, file), index=False)

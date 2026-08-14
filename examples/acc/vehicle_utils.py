@@ -5,7 +5,8 @@ from scipy.spatial import ConvexHull
 
 # Simulation Parameters
 VF_INIT = 5.0
-ACCEL   = 4.9
+ACCEL   = 3
+IDEAL_ACCEL   = 8
 DRAG_B  = 1.0
 DT      = 0.05
 T_MAX   = 10.0
@@ -48,12 +49,12 @@ def failure_indicator(x: np.ndarray) -> np.ndarray:
         if h < min_h: min_h = h
 
         # --- Perturbed dynamics ---
-        accel_eff  = ACCEL  + np.random.uniform(-0.25, 0.25)
-        drag_eff   = DRAG_B + np.random.uniform(-0.25, 0.25)
+        accel_eff  = ACCEL  #+ np.random.uniform(-0.5, 0)
+        drag_eff   = DRAG_B #+ np.random.uniform(-0.25, 0.25)
 
         # Update Velocities (with Drag/Braking)
-        if vL > 0: vL += (-accel_eff - drag_eff * vL**2) * DT + np.random.uniform(0, 0.2)
-        if vF > 0: vF += (-accel_eff - drag_eff * vF**2) * DT + np.random.uniform(0, 0.2)
+        if vL > 0: vL += (-accel_eff - drag_eff * vL**2) * DT #+ np.random.uniform(0, 0.2)
+        if vF > 0: vF += (-accel_eff - drag_eff * vF**2) * DT #+ np.random.uniform(0, 0.2)
 
         # Clip Velocities
         vL = max(vL, 0.0)
@@ -76,8 +77,8 @@ def extract_viable_set():
     # Compute the inequality
     Z = (
         H
-        + (1 / (2 * DRAG_B)) * np.log(1 + (DRAG_B / ACCEL) * V**2)
-        - (1 / (2 * DRAG_B)) * np.log(1 + (DRAG_B / ACCEL) * vF**2)
+        + (1 / (2 * DRAG_B)) * np.log(1 + (DRAG_B / IDEAL_ACCEL) * V**2)
+        - (1 / (2 * DRAG_B)) * np.log(1 + (DRAG_B / IDEAL_ACCEL) * vF**2)
     )
 
     inside_mask = (Z >= 0)
@@ -91,17 +92,21 @@ def extract_viable_set():
 
     return A, b_vec, set_estimate.volume
 
-def estimate_true_failure_probability(mu_dist):
+def estimate_true_failure_probability(mu_dist, failure_indicator):
     # Change to 1_000_000 to expedite testing
-    N_truth = 1_000_000_000
+    N_truth = 100_000_000
     chunk_size = 100_000
 
     failures = 0
+    samples_seen = 0
     for _ in range(N_truth // chunk_size):
         s = mu_dist(chunk_size)
         for si in s:
+            samples_seen += 1
             if failure_indicator(si) <= 0:
                 failures += 1
+            if samples_seen % 10_000 == 0:
+                print(f"Samples seen: {samples_seen}")
     P_fail_true = failures / N_truth
     print(f"True P_fail (approx): {P_fail_true:.4e}")
     return P_fail_true

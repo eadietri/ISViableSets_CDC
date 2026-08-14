@@ -3,6 +3,8 @@ import matplotlib.pyplot as plt
 from scipy.optimize import linprog
 from scipy.spatial import ConvexHull
 import itertools
+import pandas as pd
+import os
 
 
 def hit_and_run_halfspace(A, b, x0, n_samples=1000, burn_in=100):
@@ -268,3 +270,8 @@ def intersect_with_polytope(Agp, bgp, Asafe, bsafe):
 
     hull = ConvexHull(points)
     return A_int, b_int, hull.volume
+
+def export_polytope_for_tikz(A, b, file, out_dir="."):
+    verts = get_polytope_vertices(A, b)
+    pd.DataFrame(verts, columns=['h', 'v']).to_csv(
+        os.path.join(out_dir, file), index=False)

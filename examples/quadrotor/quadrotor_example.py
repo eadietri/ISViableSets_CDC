@@ -7,14 +7,15 @@ from quadrotor_utils import failure_indicator, failure_indicator_batch, extract_
 from utils.gp_utils import GPConfig, make_gp, fit_gp
 from utils.polytope_utils import Chebyshev_center, plot_polytope_2d, hit_and_run_halfspace
 from utils.pac_bounds import bernstein, binomial
-from quadrotor_plotting_utils import visualize_gp, epsilon_visualization, visualize_proposal
+from quadrotor_plotting_utils import visualize_gp, epsilon_visualization, visualize_proposal, export_for_tikz, export_polytope_for_tikz
 
-def gp_learning(n_init: int = 20, n_total: int = 200, reoptimize_every: int = 20, prior_mean: float = 1.0):
+# Failure Set Characterization using GP
+def gp_learning(n_init: int = 20, n_active: int = 200, reoptimize_every: int = 5, prior_mean: float = 1.0):
     """
     Fit a GP surrogate model of the robustness function.
     """
     # GP Configuration and Initial Design
-    bound_nominal = np.array([0.4, 0.4, 0.4, 0.05, 0.05, 0.05, 0.4, 0.4, 0.4, 0.05, 0.05, 0.05])
+    bound_nominal = np.array([0.34, 0.34, 0.34, 0.05, 0.05, 0.05, 0.34, 0.34, 0.34, 0.05, 0.05, 0.05])
     X_design = np.random.uniform(-bound_nominal, bound_nominal, (n_init, 12))
     y_design = failure_indicator_batch(X_design) 
 
@@ -30,7 +31,7 @@ def gp_learning(n_init: int = 20, n_total: int = 200, reoptimize_every: int = 20
     gp = fit_gp(gp, X_design, y_design - prior_mean, optimizer="fmin_l_bfgs_b") # note that fit_gp freezes the optimizer after fitting
 
     # Adaptive loop
-    for i in range(n_total):
+    for i in range(n_active):
 
         cands = np.random.uniform(-bound_nominal, bound_nominal, (5000, 12))
 
@@ -56,15 +57,18 @@ def gp_learning(n_init: int = 20, n_total: int = 200, reoptimize_every: int = 20
 
         if (i + 1) % reoptimize_every == 0:
             # PERIODIC RE-OPTIMIZATION 
-            # Every 50 steps, we enable the optimizer to learn new hyperparameters for the larger dataset, then freeze it again
+            # Every "reoptimize_every" steps, we enable the optimizer to learn new hyperparameters for the larger dataset, then freeze it again
             gp = fit_gp(gp, X_design, y_design - prior_mean, optimizer="fmin_l_bfgs_b")
+        else:
+            gp = fit_gp(gp, X_design, y_design - prior_mean, optimizer=None)
 
     #final fit to ensure consistency
     gp = fit_gp(gp, X_design, y_design - prior_mean, optimizer="fmin_l_bfgs_b")
 
     return gp, X_design, y_design
 
-def extract_set_2d(gp, prior_mean=1.0, bounds=(-0.4, 0.4), n_samples=10000, dims=(2, 8)):
+# Get a 2D polytope from 12D
+def extract_set_2d(gp, prior_mean=1.0, bounds=(-0.34, 0.34), n_samples=10000, dims=(2, 8)):
     dim = 12
     d0, d1 = dims
 
@@ -105,7 +109,7 @@ def extract_set_2d(gp, prior_mean=1.0, bounds=(-0.4, 0.4), n_samples=10000, dims
     # Each dim gets two rows: +x <= ub and -x <= -lb
     A_box = np.zeros((2 * n_other, dim))
     b_box = np.zeros(2 * n_other)
-    bounding_box = np.array([0.4, 0.4, 0.4, 0.05, 0.05, 0.05, 0.4, 0.4, 0.4, 0.05, 0.05, 0.05])
+    bounding_box = np.array([0.34, 0.34, 0.34, 0.05, 0.05, 0.05, 0.34, 0.34, 0.34, 0.05, 0.05, 0.05])
     for i, d in enumerate(other_dims):
         print(d)
         A_box[2*i,     d] =  1.0;  b_box[2*i]     =  bounding_box[d]   # x_d <=  ub
@@ -135,6 +139,7 @@ def extract_set_2d(gp, prior_mean=1.0, bounds=(-0.4, 0.4), n_samples=10000, dims
 
     return A_full, b_full, A_2d, b_2d, volume
 
+# Estimate failure probability using IS estimator, standard Binomial bound, and Monte Carlo estimate
 def find_failure_set():
     np.random.seed(456)
 
@@ -145,6 +150,7 @@ def find_failure_set():
     # GP learning
     gp, X_design, y_design = gp_learning()
     ax = visualize_gp(gp,  X_design, y_design)
+    export_for_tikz(gp, X_design, y_design)
 
     failure_A, failure_b, A_2d, b_2d, volume_failure = extract_set_2d(gp)
     center_failure  =  Chebyshev_center(failure_A, failure_b)
@@ -152,6 +158,10 @@ def find_failure_set():
     plot_polytope_2d(A_2d, b_2d, ax=ax[0], xlim=(-0.4, 0.4), ylim=(-0.4, 0.4),
                      color='deeppink', label='Failure set')
 
+    export_polytope_for_tikz(A_2d, b_2d, 'quadrotor_failure_polytope.csv')
+
+    print("volume nominal:", volume_nominal)
+    print("volume failure:", volume_failure)
     # Display GP and failure set
     plt.show()
 
@@ -161,37 +171,33 @@ def find_failure_set():
     def surrogate_rsv(M): return hit_and_run_halfspace(failure_A, failure_b, center_failure, M)
 
     # Compute PAC bounds
-    bound_nominal = np.array([0.4, 0.4, 0.4, 0.05, 0.05, 0.05, 0.4, 0.4, 0.4, 0.05, 0.05, 0.05])
+    bound_nominal = np.array([0.34, 0.34, 0.34, 0.05, 0.05, 0.05, 0.34, 0.34, 0.34, 0.05, 0.05, 0.05])
     nominal_mu = np.zeros(12)
     nominal_mu[2] = 0 # Python index 2 (3rd dimension)
     nominal_mu[8] = 0 # Python index 8 (9th dimension)
     # Set up standard deviation (sigma)
-    nominal_sigma = bound_nominal / 1.5
+    nominal_sigma = bound_nominal / 1
 
     # Standardize the bounds (Z-scores)
-    # Notice how we subtract the dimension-specific 'mu' from the bounds
     a_std = (-bound_nominal - nominal_mu) / nominal_sigma
     b_std = (bound_nominal - nominal_mu) / nominal_sigma
     def nominal_pdf(x): return truncnorm(a_std, b_std, loc=nominal_mu,scale=nominal_sigma).pdf(x).prod(axis=1)
     def nominal_rsv(M): return truncnorm(a_std, b_std, loc=nominal_mu,scale=nominal_sigma).rvs((M,12))
-    
-    # visualize_proposal(failure_A, failure_b, A_2d, b_2d, nominal_pdf, surrogate_pdf)
+
 
     # Parameters
-    M = 10000
+    M = int(1e6)
     beta = 0.000001
-    alpha = 0.3
-
-    # P_fail_true = estimate_true_failure_probability(nominal_rsv, failure_A, failure_b)#
+    alpha = 0.15
 
     # Weighted Empirical Bernstein
-    bern_is = bernstein(failure_A, failure_b, M, alpha, beta, nominal_pdf, nominal_rsv,
+    bern_is = bernstein(M, alpha, beta, nominal_pdf, nominal_rsv,
                            surrogate_pdf, surrogate_rsv, failure_indicator_batch)
     print("bernstein epsilon: ", bern_is)
     
     # Binomial tail inversion testing on nominal
     nominal_test_set = nominal_rsv(M)
-    cp = binomial(nominal_test_set, failure_A, failure_b, failure_indicator, M, beta)
+    cp = binomial(nominal_test_set, failure_indicator, M, beta)
     print("binomial tail epsilon: ", cp)
 
     return failure_A, failure_b, surrogate_rsv, nominal_rsv, nominal_pdf, surrogate_pdf
@@ -201,11 +207,13 @@ if __name__ == "__main__":
     # find and plot failure set
     failure_A, failure_b, surrogate_rsv, nominal_rsv, nominal_pdf, surrogate_pdf =find_failure_set()
 
-    #visualize proposal distribution
-    visualize_proposal(failure_A, failure_b, nominal_pdf, surrogate_pdf, failure_indicator, alpha = 0.3)
+    # Visualize proposal distribution
+    # visualize_proposal(failure_A, failure_b, nominal_pdf, surrogate_pdf, failure_indicator, alpha = 0.15)
     
-    # estimate true failure probability with large MC sampling
-    P_fail_true = estimate_true_failure_probability(nominal_rsv)
+    # Estimate true failure probability with large MC sampling -- set to value calculated with 10^8 samples for testing
+    P_fail_true = 0.0137 
+    # uncomment to re-calculate
+    #estimate_true_failure_probability(nominal_rsv, failure_indicator)
 
-    # generate epsilon convergence plots
-    epsilon_visualization(P_fail_true, failure_A, failure_b, surrogate_rsv, nominal_rsv, nominal_pdf, surrogate_pdf, failure_indicator_batch, failure_indicator)
+    # Generate epsilon convergence plots
+    # epsilon_visualization(P_fail_true, failure_A, failure_b, surrogate_rsv, nominal_rsv, nominal_pdf, surrogate_pdf, failure_indicator_batch, failure_indicator)

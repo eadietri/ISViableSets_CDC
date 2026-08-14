@@ -4,23 +4,21 @@ from scipy import stats
 
 # Given new data xs, polytope Ax <= b, M samples, and confidence level beta, 
 # return the PAC bound on the probability of failure
-def binomial(xs, A, b, failure_indicator, M: int, beta: float) -> float:
+def binomial(xs, failure_indicator, M: int, beta: float) -> float:
     k = 0
     for x in xs:
-    #    if np.all(A @ x <= b):
-    #        k += 1
         if failure_indicator(x) <= 0:
             k += 1
     return float(stats.beta.ppf(1.0 - beta, k + 1, M - k))
 
 
 # Empirical Bernstein upper bound for the mean of bounded random variables.
-def bernstein(A, b, M: int, alpha: float, beta: float, 
+def bernstein(M: int, alpha: float, beta: float, 
                  mu_dist_pdf, mu_dist_rvs, q_surr_pdf, q_surr_rvs, failure_indicator_batch) -> float:
 
     # Sample Mixture
     W_max = 1 / (1 - alpha)
-    n_surr = np.random.binomial(M, alpha)
+    n_surr = int(M*alpha)
     
     # Generate samples from appropriate distributions
     samples_q = []
@@ -34,10 +32,7 @@ def bernstein(A, b, M: int, alpha: float, beta: float,
 
     # Compute Weights
     pdf_mu = mu_dist_pdf(s_q)
-    if type(q_surr_pdf) == float:
-        pdf_q = alpha * q_surr_pdf + (1 - alpha) * pdf_mu
-    else:
-        pdf_q = alpha * q_surr_pdf(s_q) + (1 - alpha) * pdf_mu
+    pdf_q = alpha * q_surr_pdf(s_q) + (1 - alpha) * pdf_mu
 
     W = pdf_mu / pdf_q
     

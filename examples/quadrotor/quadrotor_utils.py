@@ -1,7 +1,7 @@
 import numpy as np
 from scipy.integrate import odeint
-from pacSTL.quadrotor_utils import HeightLater, HeightAlways
-from pacSTL.pacSTL_utils import SignalTemporalLogic
+from STL.quadrotor_utils import HeightLater, HeightAlways
+from examples.quadrotor.STL.STL_utils import SignalTemporalLogic
 
 GRAVITY = 9.81
 M = 1
@@ -34,9 +34,9 @@ def quadrotor(y, t, noise):
             F / MASS * (-np.cos(phi) * np.sin(theta) * np.cos(psi) - np.sin(phi) * np.sin(psi)),
             F / MASS * (-np.cos(phi) * np.sin(theta) * np.sin(psi) + np.sin(phi) * np.cos(psi)),
             F / MASS * (np.cos(phi) * np.cos(theta)) - GRAVITY,
-            tau_phi / INERTIA_X + noise[0],
-            tau_theta / INERTIA_Y + noise[1],
-            tau_psi / INERTIA_Z + noise[2]]
+            tau_phi / INERTIA_X ,#+ noise[0],
+            tau_theta / INERTIA_Y, #+ noise[1],
+            tau_psi / INERTIA_Z] #+ noise[2]]
     return dydt
 
 def failure_indicator_batch(x_batch: np.ndarray) -> np.ndarray:
@@ -49,7 +49,7 @@ def failure_indicator(x: np.ndarray) -> np.ndarray:
     """Binary failure indicator
     """
     t = np.linspace(DT, T_FINAL, int(T_FINAL/DT))
-    noise = np.random.uniform(-0.1, 0.1, 3) 
+    noise = np.random.uniform(-0.01, 0.01, 3) 
     sample = odeint(quadrotor, x, t, args=(noise,))
 
     HL = HeightLater(threshold=0.92) 
@@ -79,13 +79,13 @@ def failure_indicator(x: np.ndarray) -> np.ndarray:
 
 def extract_viable_set():
     dim = 12
-    bound1 = 0.4
+    bound1 = 0.34
     bound2 = 0.05
 
     # A will have 2*dim rows
     A = np.zeros((2 * dim, dim))
-    b = np.array([0.4,0.4,0.4,0.05,0.05,0.05,0.4,0.4,0.4,0.05,0.05,0.05,
-                 0.4,0.4,0.4,0.05,0.05,0.05,0.4,0.4,0.4,0.05,0.05,0.05])
+    b = np.array([0.34,0.34,0.34,0.05,0.05,0.05,0.34,0.34,0.34,0.05,0.05,0.05,
+                 0.34,0.34,0.34,0.05,0.05,0.05,0.34,0.34,0.34,0.05,0.05,0.05])
 
     for i in range(dim):
         # x_i <= bound
@@ -99,17 +99,21 @@ def extract_viable_set():
 
     return A, b, volume
 
-def estimate_true_failure_probability(mu_dist):
+def estimate_true_failure_probability(mu_dist, failure_indicator):
     # Change to 1_000_000 to expedite testing
-    N_truth = 1_000_000_000
+    N_truth = 100_000_000
     chunk_size = 100_000
 
     failures = 0
+    samples_seen = 0
     for _ in range(N_truth // chunk_size):
         s = mu_dist(chunk_size)
         for si in s:
+            samples_seen += 1
             if failure_indicator(si) <= 0:
                 failures += 1
+            if samples_seen % 10_000 == 0:
+                print(f"Samples seen: {samples_seen}")
     P_fail_true = failures / N_truth
     print(f"True P_fail (approx): {P_fail_true:.4e}")
     return P_fail_true

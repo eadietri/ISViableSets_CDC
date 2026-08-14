@@ -2,8 +2,8 @@ import numpy as np
 from scipy.integrate import odeint
 from numpy.random import default_rng
 
-from pacSTL.pacSTL_utils import PACSignalTemporalLogic
-from pacSTL.atomic_robustness_bounds import Robustness, Predicate
+from examples.quadrotor.STL.STL_utils import PACSignalTemporalLogic
+from STL.atomic_robustness_bounds import Robustness, Predicate
 
 # atomic propositions
 
