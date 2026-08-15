@@ -1,3 +1,4 @@
+import matplotlib
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.colors import LogNorm
@@ -5,6 +6,9 @@ from utils.pac_bounds import binomial, bernstein
 import pandas as pd
 from utils.polytope_utils import get_polytope_vertices
 import os
+
+matplotlib.rcParams['pdf.fonttype'] = 42
+matplotlib.rcParams['ps.fonttype'] = 42
 
 # Visualize learned GP 
 def visualize_gp(gp, X_design, y_design, prior_mean: float = 1.0,
