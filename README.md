@@ -1,6 +1,6 @@
 # ISViableSets_CDC
 
-This repository accompanies the paper submitted to CDC: "Importance Sampling for Statistical Certification of Viable Initial Sets".
+This repository accompanies the paper submitted to CDC: "Importance Sampling for Statistical Certification of Viable Initial Sets". A Docker image of the project is also available at https://doi.org/10.24433/CO.0191384.v1.
  
 
  # Installation 
